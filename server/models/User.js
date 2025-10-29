@@ -1,0 +1,78 @@
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+
+const userSchema = new mongoose.Schema({
+  email: { 
+    type: String, 
+    required: true, 
+    unique: true,
+    lowercase: true,
+    trim: true
+  },
+  password: { 
+    type: String, 
+    required: true 
+  },
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  dailyLimit: { 
+    type: Number, 
+    default: 50 
+  },
+  usedMessages: { 
+    type: Number, 
+    default: 0 
+  },
+  lastReset: { 
+    type: Date, 
+    default: Date.now 
+  },
+  isAdmin: { 
+    type: Boolean, 
+    default: false 
+  },
+  subscription: {
+    type: String,
+    enum: ['free', 'premium', 'enterprise'],
+    default: 'free'
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Hash password before saving
+userSchema.pre('save', async function(next) {
+  if (!this.isModified('password')) return next();
+  
+  try {
+    const salt = await bcrypt.genSalt(12);
+    this.password = await bcrypt.hash(this.password, salt);
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Compare password method
+userSchema.methods.comparePassword = async function(candidatePassword) {
+  return await bcrypt.compare(candidatePassword, this.password);
+};
+
+// Reset daily messages
+userSchema.methods.resetDailyMessages = function() {
+  const now = new Date();
+  const lastReset = new Date(this.lastReset);
+  
+  if (now.toDateString() !== lastReset.toDateString()) {
+    this.usedMessages = 0;
+    this.lastReset = now;
+    return this.save();
+  }
+};
+
+module.exports = mongoose.model('User', userSchema);
